@@ -1,6 +1,16 @@
 import Database from "better-sqlite3";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addPost, createThread, deletePost, getThread, listThreads, migrate, ValidationError } from "./bbs";
+import {
+  addPost,
+  createThread,
+  deletePost,
+  getThread,
+  listFavorites,
+  listThreads,
+  migrate,
+  setFavorite,
+  ValidationError,
+} from "./bbs";
 
 let db: Database.Database;
 
@@ -74,5 +84,51 @@ describe("line endings", () => {
   it("stores CRLF from form submissions as LF", () => {
     const id = createThread(db, { title: "T", body: "1行目\r\n2行目" });
     expect(getThread(db, id)!.posts[0].body).toBe("1行目\n2行目");
+  });
+});
+
+describe("favorites", () => {
+  it("marks and unmarks a post", () => {
+    const id = createThread(db, { title: "T", body: "1" });
+    const second = addPost(db, id, { body: "2" });
+    expect(getThread(db, id)!.posts.map((p) => p.favorite)).toEqual([false, false]);
+
+    expect(setFavorite(db, second, true)).toBe(true);
+    expect(setFavorite(db, second, true)).toBe(true); // idempotent
+    expect(getThread(db, id)!.posts.map((p) => p.favorite)).toEqual([false, true]);
+    expect(listFavorites(db)).toEqual([
+      expect.objectContaining({ id: second, threadId: id, threadTitle: "T", body: "2", favorite: true }),
+    ]);
+
+    expect(setFavorite(db, second, false)).toBe(true);
+    expect(getThread(db, id)!.posts[1].favorite).toBe(false);
+    expect(listFavorites(db)).toHaveLength(0);
+  });
+
+  it("lists the most recently favorited first", () => {
+    const id = createThread(db, { title: "T", body: "1" });
+    const [first] = getThread(db, id)!.posts;
+    const second = addPost(db, id, { body: "2" });
+    setFavorite(db, first.id, true);
+    setFavorite(db, second, true);
+    db.prepare("UPDATE favorites SET created_at = ? WHERE post_id = ?").run("2000-01-01T00:00:00.000Z", second);
+    expect(listFavorites(db).map((p) => p.id)).toEqual([first.id, second]);
+  });
+
+  it("ignores an unknown post", () => {
+    expect(setFavorite(db, 999, true)).toBe(false);
+    expect(listFavorites(db)).toHaveLength(0);
+  });
+
+  it("drops the favorite when the post or thread is deleted", () => {
+    const id = createThread(db, { title: "T", body: "1" });
+    const second = addPost(db, id, { body: "2" });
+    const [first] = getThread(db, id)!.posts;
+    setFavorite(db, first.id, true);
+    setFavorite(db, second, true);
+    deletePost(db, second);
+    expect(listFavorites(db).map((p) => p.id)).toEqual([first.id]);
+    deletePost(db, first.id);
+    expect(listFavorites(db)).toHaveLength(0);
   });
 });

@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { formatDate } from "@/lib/format";
 import { addPostAction, deletePostAction } from "../../actions";
 import PostForm from "../../PostForm";
+import FavoriteButton from "../../FavoriteButton";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +30,14 @@ export default async function ThreadPage({ params }: { params: Promise<{ id: str
               <span>
                 {i + 1}. <strong>{p.author}</strong> <span className="muted">{formatDate(p.createdAt)}</span>
               </span>
-              <form action={deletePostAction}>
-                <input type="hidden" name="postId" value={p.id} />
-                <input type="hidden" name="threadId" value={thread.id} />
-                <button type="submit" className="link-button">削除</button>
-              </form>
+              <div className="post-actions">
+                <FavoriteButton postId={p.id} threadId={thread.id} favorite={p.favorite} />
+                <form action={deletePostAction}>
+                  <input type="hidden" name="postId" value={p.id} />
+                  <input type="hidden" name="threadId" value={thread.id} />
+                  <button type="submit" className="link-button">削除</button>
+                </form>
+              </div>
             </div>
             <p className="post-body">{p.body}</p>
           </li>

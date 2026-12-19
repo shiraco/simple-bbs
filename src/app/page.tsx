@@ -12,6 +12,9 @@ export default function Home() {
   return (
     <main className="container">
       <h1>掲示板</h1>
+      <p>
+        <Link href="/favorites">★ お気に入り</Link>
+      </p>
       <section>
         <h2>スレッド一覧</h2>
         {threads.length === 0 ? (

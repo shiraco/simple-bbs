@@ -14,7 +14,10 @@ export type Post = {
   author: string;
   body: string;
   createdAt: string;
+  favorite: boolean;
 };
+
+export type FavoritePost = Post & { threadTitle: string; favoritedAt: string };
 
 import { LIMITS } from "./limits";
 export { LIMITS };
@@ -39,6 +42,10 @@ export function migrate(db: Database.Database): void {
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
     CREATE INDEX IF NOT EXISTS idx_posts_thread ON posts(thread_id, id);
+    CREATE TABLE IF NOT EXISTS favorites (
+      post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
   `);
 }
 
@@ -69,13 +76,15 @@ export function getThread(db: Database.Database, id: number): { thread: Thread; 
     )
     .get(id) as Thread | undefined;
   if (!thread) return null;
-  const posts = db
+  const rows = db
     .prepare(
-      `SELECT id, thread_id AS threadId, author, body, created_at AS createdAt
-         FROM posts WHERE thread_id = ? ORDER BY id`,
+      `SELECT p.id, p.thread_id AS threadId, p.author, p.body, p.created_at AS createdAt,
+              f.post_id IS NOT NULL AS favorite
+         FROM posts p LEFT JOIN favorites f ON f.post_id = p.id
+        WHERE p.thread_id = ? ORDER BY p.id`,
     )
-    .all(id) as Post[];
-  return { thread, posts };
+    .all(id) as (Omit<Post, "favorite"> & { favorite: number })[];
+  return { thread, posts: rows.map((r) => ({ ...r, favorite: r.favorite === 1 })) };
 }
 
 export function createThread(
@@ -131,4 +140,27 @@ export function deletePost(db: Database.Database, postId: number): { threadDelet
 
 export function deleteThread(db: Database.Database, threadId: number): void {
   db.prepare("DELETE FROM threads WHERE id = ?").run(threadId);
+}
+
+/** Marks or unmarks a post as a favorite. Returns false if the post does not exist. */
+export function setFavorite(db: Database.Database, postId: number, favorite: boolean): boolean {
+  if (!db.prepare("SELECT 1 FROM posts WHERE id = ?").get(postId)) return false;
+  if (favorite) db.prepare("INSERT OR IGNORE INTO favorites (post_id) VALUES (?)").run(postId);
+  else db.prepare("DELETE FROM favorites WHERE post_id = ?").run(postId);
+  return true;
+}
+
+/** Favorite posts, most recently favorited first. */
+export function listFavorites(db: Database.Database): FavoritePost[] {
+  return db
+    .prepare(
+      `SELECT p.id, p.thread_id AS threadId, p.author, p.body, p.created_at AS createdAt,
+              t.title AS threadTitle, f.created_at AS favoritedAt
+         FROM favorites f
+         JOIN posts p ON p.id = f.post_id
+         JOIN threads t ON t.id = p.thread_id
+        ORDER BY f.created_at DESC, f.post_id DESC`,
+    )
+    .all()
+    .map((r) => ({ ...(r as Omit<FavoritePost, "favorite">), favorite: true }));
 }
