@@ -28,6 +28,18 @@ try {
   await page.click('button:has-text("書き込む")');
   assert.equal(await page.locator(".form .error").innerText(), "本文を入力してください");
 
+  // Favorite the 2nd post, see it on /favorites, then unfavorite it there.
+  await page.locator(".posts li").nth(1).locator(".fav-button").click();
+  await page.locator(".posts li").nth(1).locator('.fav-button[aria-pressed="true"]').waitFor();
+  await page.goto(base + "/favorites");
+  assert.match(await page.locator(".posts").innerText(), /2つ目の投稿/);
+  await page.locator(".posts li", { hasText: "2つ目の投稿" }).locator(".fav-button").click();
+  await page.locator(".posts li", { hasText: "2つ目の投稿" }).waitFor({ state: "detached" });
+  await page.goto(base);
+  await page.click(`text=${title}`);
+  await page.waitForURL(/\/threads\/\d+$/);
+  assert.equal(await page.locator('.fav-button[aria-pressed="true"]').count(), 0, "unfavorited on /favorites");
+
   await page.locator(".posts li").nth(1).locator("text=削除").click();
   await page.waitForFunction(() => document.querySelectorAll(".posts li").length === 1);
 

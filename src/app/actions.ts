@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { addPost, createThread, deletePost, ValidationError } from "@/lib/bbs";
+import { addPost, createThread, deletePost, setFavorite, ValidationError } from "@/lib/bbs";
 import { getDb } from "@/lib/db";
 
 export type FormState = { error?: string };
@@ -43,4 +43,13 @@ export async function deletePostAction(formData: FormData): Promise<void> {
   revalidatePath("/");
   if (threadDeleted) redirect("/");
   revalidatePath(`/threads/${threadId}`);
+}
+
+export async function toggleFavoriteAction(formData: FormData): Promise<void> {
+  const postId = Number(formData.get("postId"));
+  const favorite = formData.get("favorite") === "1";
+  setFavorite(getDb(), postId, favorite);
+  revalidatePath("/favorites");
+  const threadId = Number(formData.get("threadId"));
+  if (Number.isInteger(threadId)) revalidatePath(`/threads/${threadId}`);
 }
